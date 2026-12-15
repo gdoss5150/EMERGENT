@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Button } from './ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
-import { Badge } from './ui/badge';
-import { Separator } from './ui/separator';
-import { Copy, Shuffle, Download, Save } from 'lucide-react';
+import { compileScene } from '../scene.mjs';
+
+import { Shuffle } from 'lucide-react';
 import { useToast } from '../hooks/use-toast';
 import CharacterBuilder from './CharacterBuilder';
 import VehicleSelector from './VehicleSelector';
@@ -39,55 +39,14 @@ const DripVisualizer = () => {
     ratio: '9:16'
   });
 
-  const [generatedPrompt, setGeneratedPrompt] = useState('');
+  const generatedPrompt = compileScene(selectedOptions);
 
   const generatePrompt = () => {
-    const { character, vehicle, rims, clothing, location, pose, fx, camera, lens, angle, lighting, mood, ratio } = selectedOptions;
-    
-    if (!character.sex || !character.skinTone || !character.hairStyle) {
-      toast({
-        title: "Missing Character Details",
-        description: "Please complete character selection first",
-        variant: "destructive"
-      });
+    if (!generatedPrompt) {
+      toast({title: "Complete the character selection first", variant: "destructive"});
       return;
     }
-
-    // Following Metarealismzolo Format:
-    // [subject] in [pose], located in [scene], wearing [fit] with [hair style], on [vehicle if any].  
-    // Shot on [camera] using [lens] from a [angle] with [lighting]. FX: [fx list].  
-    // Mood: [tone]. Image ratio: 9:16 or 16:9
-
-    let prompt = `A ${character.skinTone} ${character.sex} with ${character.hairStyle}`;
-    
-    if (pose) {
-      prompt += ` in ${pose.name}`;
-    }
-    
-    if (location) {
-      prompt += `, located in ${location.name}`;
-    }
-    
-    if (clothing.length > 0) {
-      prompt += `, wearing ${clothing.join(', ')}`;
-    }
-    
-    if (vehicle) {
-      prompt += `, on ${vehicle.name}`;
-      if (rims) {
-        prompt += ` with ${rims.name} wheels`;
-      }
-    }
-    
-    prompt += `. Shot on ${camera} using ${lens} from a ${angle} with ${lighting}`;
-    
-    if (fx.length > 0) {
-      prompt += `. FX: ${fx.join(', ')}`;
-    }
-    
-    prompt += `. Mood: ${mood}. Image ratio: ${ratio}`;
-    
-    setGeneratedPrompt(prompt);
+    document.getElementById('preview').focus();
   };
 
   const copyToClipboard = async () => {
@@ -142,23 +101,17 @@ const DripVisualizer = () => {
     });
   };
 
-  useEffect(() => {
-    if (selectedOptions.character.sex && selectedOptions.character.skinTone && selectedOptions.character.hairStyle) {
-      generatePrompt();
-    }
-  }, [selectedOptions]);
-
   return (
     <div className="min-h-screen bg-gradient-to-br from-purple-900 via-blue-900 to-indigo-900">
       <div className="container mx-auto px-4 py-8">
         <div className="text-center mb-8">
-          <h1 className="text-6xl font-bold text-white mb-4 bg-gradient-to-r from-yellow-400 via-pink-500 to-purple-600 bg-clip-text text-transparent">
+          <h1 className="text-4xl sm:text-6xl font-bold text-white mb-4 bg-gradient-to-r from-yellow-400 via-pink-500 to-purple-600 bg-clip-text text-transparent">
             DRIP VISUALIZER
           </h1>
           <p className="text-xl text-gray-300 mb-6">
             Create stunning rap video & album cover prompts with precision
           </p>
-          <div className="flex gap-4 justify-center">
+          <div className="flex flex-wrap gap-4 justify-center">
             <Button 
               onClick={randomizeAll} 
               className="bg-gradient-to-r from-pink-500 to-purple-600 hover:from-pink-600 hover:to-purple-700 text-white font-semibold px-6 py-3 rounded-full shadow-lg transform hover:scale-105 transition-all duration-200"
@@ -185,15 +138,15 @@ const DripVisualizer = () => {
               </CardHeader>
               <CardContent>
                 <Tabs defaultValue="character" className="w-full">
-                  <TabsList className="grid w-full grid-cols-8 bg-gray-800/50 mb-6">
-                    <TabsTrigger value="character" className="data-[state=active]:bg-purple-600 text-xs">Character</TabsTrigger>
-                    <TabsTrigger value="clothing" className="data-[state=active]:bg-purple-600 text-xs">Clothing</TabsTrigger>
-                    <TabsTrigger value="vehicles" className="data-[state=active]:bg-purple-600 text-xs">Vehicles</TabsTrigger>
-                    <TabsTrigger value="rims" className="data-[state=active]:bg-purple-600 text-xs">Rims</TabsTrigger>
-                    <TabsTrigger value="locations" className="data-[state=active]:bg-purple-600 text-xs">Locations</TabsTrigger>
-                    <TabsTrigger value="poses" className="data-[state=active]:bg-purple-600 text-xs">Poses</TabsTrigger>
-                    <TabsTrigger value="fx" className="data-[state=active]:bg-purple-600 text-xs">FX</TabsTrigger>
-                    <TabsTrigger value="camera" className="data-[state=active]:bg-purple-600 text-xs">Camera</TabsTrigger>
+                  <TabsList className="grid h-auto w-full grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 bg-gray-800/50 mb-6">
+                    <TabsTrigger value="character" className="data-[state=active]:bg-purple-600 min-h-11 text-xs">Character</TabsTrigger>
+                    <TabsTrigger value="clothing" className="data-[state=active]:bg-purple-600 min-h-11 text-xs">Clothing</TabsTrigger>
+                    <TabsTrigger value="vehicles" className="data-[state=active]:bg-purple-600 min-h-11 text-xs">Vehicles</TabsTrigger>
+                    <TabsTrigger value="rims" className="data-[state=active]:bg-purple-600 min-h-11 text-xs">Rims</TabsTrigger>
+                    <TabsTrigger value="locations" className="data-[state=active]:bg-purple-600 min-h-11 text-xs">Locations</TabsTrigger>
+                    <TabsTrigger value="poses" className="data-[state=active]:bg-purple-600 min-h-11 text-xs">Poses</TabsTrigger>
+                    <TabsTrigger value="fx" className="data-[state=active]:bg-purple-600 min-h-11 text-xs">FX</TabsTrigger>
+                    <TabsTrigger value="camera" className="data-[state=active]:bg-purple-600 min-h-11 text-xs">Camera</TabsTrigger>
                   </TabsList>
                   
                   <TabsContent value="character">
@@ -256,10 +209,11 @@ const DripVisualizer = () => {
             </Card>
           </div>
           
-          <div className="xl:col-span-1">
+          <div id="preview" tabIndex={-1} className="xl:col-span-1">
             <PromptDisplay 
               prompt={generatedPrompt}
               onCopy={copyToClipboard}
+              onSetting={(key, value) => setSelectedOptions(old => ({...old, [key]: value}))}
               selectedOptions={selectedOptions}
             />
           </div>
