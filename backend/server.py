@@ -1,75 +1,73 @@
-from fastapi import FastAPI, APIRouter
-from dotenv import load_dotenv
-from starlette.middleware.cors import CORSMiddleware
-from motor.motor_asyncio import AsyncIOMotorClient
+"""Optional local status API. The visualizer itself runs in the browser."""
 import os
-import logging
-from pathlib import Path
-from pydantic import BaseModel, Field
-from typing import List
 import uuid
-from datetime import datetime
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from pathlib import Path
 
+from dotenv import dotenv_values
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+from pymongo import AsyncMongoClient
+from pymongo.errors import PyMongoError
 
-ROOT_DIR = Path(__file__).parent
-load_dotenv(ROOT_DIR / '.env')
-
-# MongoDB connection
-mongo_url = os.environ['MONGO_URL']
-client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ['DB_NAME']]
-
-# Create the main app without a prefix
-app = FastAPI()
-
-# Create a router with the /api prefix
-api_router = APIRouter(prefix="/api")
-
-
-# Define Models
-class StatusCheck(BaseModel):
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
 
 class StatusCheckCreate(BaseModel):
-    client_name: str
+    client_name: str = Field(min_length=1, max_length=80, pattern=r"\S")
 
-# Add your routes to the router instead of directly to app
-@api_router.get("/")
-async def root():
-    return {"message": "Hello World"}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.dict()
-    status_obj = StatusCheck(**status_dict)
-    _ = await db.status_checks.insert_one(status_obj.dict())
-    return status_obj
+class StatusCheck(StatusCheckCreate):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    status_checks = await db.status_checks.find().to_list(1000)
-    return [StatusCheck(**status_check) for status_check in status_checks]
 
-# Include the router in the main app
-app.include_router(api_router)
+def create_app(settings, client_factory=AsyncMongoClient):
+    @asynccontextmanager
+    async def lifespan(app):
+        client = None
+        app.state.checks = None
+        try:
+            if settings.get("MONGO_URL") and settings.get("DB_NAME"):
+                client = client_factory(settings["MONGO_URL"], serverSelectionTimeoutMS=3000,
+                                        tz_aware=True)
+                app.state.checks = client[settings["DB_NAME"]].status_checks
+            yield
+        finally:
+            if client is not None:
+                await client.close()
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_credentials=True,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+    app = FastAPI(lifespan=lifespan)
+    app.add_middleware(CORSMiddleware,
+                       allow_origins=["http://127.0.0.1:3000", "http://localhost:3000"],
+                       allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
+    def checks():
+        if app.state.checks is None:
+            raise HTTPException(503, "Status storage is disabled")
+        return app.state.checks
 
-@app.on_event("shutdown")
-async def shutdown_db_client():
-    client.close()
+    @app.get("/api/")
+    async def root():
+        return {"message": "Hello World"}
+
+    @app.post("/api/status", response_model=StatusCheck)
+    async def create_status_check(payload: StatusCheckCreate):
+        entry = StatusCheck(**payload.model_dump())
+        try:
+            await checks().insert_one(entry.model_dump())
+        except PyMongoError:
+            raise HTTPException(503, "Status storage unavailable") from None
+        return entry
+
+    @app.get("/api/status", response_model=list[StatusCheck])
+    async def get_status_checks():
+        try:
+            return await checks().find({}, {"_id": False}).to_list(1000)
+        except PyMongoError:
+            raise HTTPException(503, "Status storage unavailable") from None
+
+    return app
+
+
+app = create_app({**dotenv_values(Path(__file__).with_name(".env")), **os.environ})
