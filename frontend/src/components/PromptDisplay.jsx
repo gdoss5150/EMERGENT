@@ -3,14 +3,18 @@ import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
 import { Separator } from './ui/separator';
-import { Copy, Download, Save, Settings } from 'lucide-react';
+import { Copy, Save, Settings } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 
-const PromptDisplay = ({ prompt, onCopy, selectedOptions }) => {
-  const handleSettingChange = (setting, value) => {
-    // This would be passed from parent component
-    console.log(`Setting ${setting} to ${value}`);
-  };
+const PromptDisplay = ({ prompt, onCopy, selectedOptions, onSetting }) => {
+  function download() {
+    const url = URL.createObjectURL(new Blob([prompt], {type: 'text/plain;charset=utf-8'}));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'drip-prompt.txt';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
 
   const getCompletionPercentage = () => {
     const requiredFields = ['character.sex', 'character.skinTone', 'character.hairStyle'];
@@ -81,8 +85,8 @@ const PromptDisplay = ({ prompt, onCopy, selectedOptions }) => {
           {/* Settings Panel */}
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-2">
-              <Select defaultValue="50mm">
-                <SelectTrigger className="bg-gray-800/50 border-gray-600 text-white">
+              <Select value={selectedOptions.lens} onValueChange={value => onSetting("lens", value)}>
+                <SelectTrigger aria-label="Lens" className="bg-gray-800/50 border-gray-600 text-white">
                   <SelectValue placeholder="Lens" />
                 </SelectTrigger>
                 <SelectContent>
@@ -93,8 +97,8 @@ const PromptDisplay = ({ prompt, onCopy, selectedOptions }) => {
                 </SelectContent>
               </Select>
               
-              <Select defaultValue="9:16">
-                <SelectTrigger className="bg-gray-800/50 border-gray-600 text-white">
+              <Select value={selectedOptions.ratio} onValueChange={value => onSetting("ratio", value)}>
+                <SelectTrigger aria-label="Ratio" className="bg-gray-800/50 border-gray-600 text-white">
                   <SelectValue placeholder="Ratio" />
                 </SelectTrigger>
                 <SelectContent>
@@ -105,8 +109,8 @@ const PromptDisplay = ({ prompt, onCopy, selectedOptions }) => {
               </Select>
             </div>
             
-            <Select defaultValue="confident">
-              <SelectTrigger className="bg-gray-800/50 border-gray-600 text-white">
+            <Select value={selectedOptions.mood} onValueChange={value => onSetting("mood", value)}>
+              <SelectTrigger aria-label="Mood" className="bg-gray-800/50 border-gray-600 text-white">
                 <SelectValue placeholder="Mood" />
               </SelectTrigger>
               <SelectContent>
@@ -133,7 +137,7 @@ const PromptDisplay = ({ prompt, onCopy, selectedOptions }) => {
           <div>
             <h4 className="font-semibold mb-2 text-blue-400">Generated Prompt:</h4>
             <div className="bg-gray-900/50 rounded-lg p-4 border border-gray-700 min-h-[120px]">
-              <p className="text-sm text-gray-300 leading-relaxed">
+              <p aria-live="polite" className="text-sm text-gray-300 leading-relaxed">
                 {prompt || "Complete character selection to generate prompt..."}
               </p>
             </div>
@@ -150,6 +154,7 @@ const PromptDisplay = ({ prompt, onCopy, selectedOptions }) => {
               Copy
             </Button>
             <Button 
+              onClick={download}
               disabled={!prompt}
               variant="outline"
               className="flex-1 border-gray-600 text-gray-300 hover:bg-gray-800"
